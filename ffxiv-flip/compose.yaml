@@ -1,0 +1,99 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-ffxiv_gil_flipper}
+      POSTGRES_USER: ${POSTGRES_USER:-ffxiv_gil_flipper}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  scanner:
+    build:
+      context: .
+    user: "${SCANNER_UID:-1000}:${SCANNER_GID:-1000}"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      FFXIV_GIL_DATABASE_ENABLED: "true"
+      FFXIV_GIL_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-ffxiv_gil_flipper}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-ffxiv_gil_flipper}
+      FFXIV_GIL_DISCORD_NOTIFICATIONS_ENABLED: ${FFXIV_GIL_DISCORD_NOTIFICATIONS_ENABLED:-false}
+      FFXIV_GIL_DISCORD_WEBHOOK_URL: ${FFXIV_GIL_DISCORD_WEBHOOK_URL:-}
+      RUN_MIGRATIONS: "true"
+    volumes:
+      - ./config.toml:/app/config.toml:ro
+      - ./reports:/app/reports
+      - ./logs:/app/logs
+      - ./cache:/app/.cache/gil_flipper
+      - ./models:/app/models
+    command: ["scan", "--config", "/app/config.toml", "--root", "/app"]
+
+  worker:
+    build:
+      context: .
+    restart: unless-stopped
+    user: "${SCANNER_UID:-1000}:${SCANNER_GID:-1000}"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      FFXIV_GIL_DATABASE_ENABLED: "true"
+      FFXIV_GIL_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-ffxiv_gil_flipper}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-ffxiv_gil_flipper}
+      FFXIV_GIL_DISCORD_NOTIFICATIONS_ENABLED: ${FFXIV_GIL_DISCORD_NOTIFICATIONS_ENABLED:-false}
+      FFXIV_GIL_DISCORD_WEBHOOK_URL: ${FFXIV_GIL_DISCORD_WEBHOOK_URL:-}
+      RUN_MIGRATIONS: "true"
+    volumes:
+      - ./config.toml:/app/config.toml:ro
+      - ./reports:/app/reports
+      - ./logs:/app/logs
+      - ./cache:/app/.cache/gil_flipper
+      - ./models:/app/models
+      - type: bind
+        source: ${FFXIV_ARCHIVE_DIR:?Set FFXIV_ARCHIVE_DIR in .env}
+        target: /app/archive/listing-observations
+        bind:
+          create_host_path: false
+    command: ["worker", "--config", "/app/config.toml", "--root", "/app"]
+
+  api:
+    build:
+      context: .
+    restart: unless-stopped
+    user: "${SCANNER_UID:-1000}:${SCANNER_GID:-1000}"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      FFXIV_GIL_DATABASE_ENABLED: "true"
+      FFXIV_GIL_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-ffxiv_gil_flipper}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-ffxiv_gil_flipper}
+      FFXIV_GIL_DISCORD_NOTIFICATIONS_ENABLED: ${FFXIV_GIL_DISCORD_NOTIFICATIONS_ENABLED:-false}
+      FFXIV_GIL_DISCORD_WEBHOOK_URL: ${FFXIV_GIL_DISCORD_WEBHOOK_URL:-}
+      RUN_MIGRATIONS: "false"
+    volumes:
+      - ./config.toml:/app/config.toml:ro
+    ports:
+      - "127.0.0.1:${FFXIV_API_PORT:-8010}:8000"
+    command: ["serve", "--config", "/app/config.toml", "--host", "0.0.0.0", "--port", "8000"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz')"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+    networks:
+      - default
+      - ffxiv-flip-internal
+
+volumes:
+  postgres_data:
+
+networks:
+  ffxiv-flip-internal:
+    external: true
+    name: ffxiv-flip-internal

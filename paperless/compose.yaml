@@ -16,12 +16,12 @@ services:
       - "8000:8000"
     environment:
       PAPERLESS_REDIS: redis://broker:6379
-      PAPERLESS_DBHOST: 192.168.178.128
+      PAPERLESS_DBHOST: EXAMPLE_HOST_IP
       PAPERLESS_DBPORT: 5432
       PAPERLESS_DBNAME: paperless
       PAPERLESS_DBUSER: paperless
       PAPERLESS_DBPASS: CHANGE_THIS_PAPERLESS_PASSWORD
-      PAPERLESS_URL: paperless.link
+      PAPERLESS_URL: https://paperless.example.com
       PAPERLESS_TIME_ZONE: Europe/Berlin
       PAPERLESS_OCR_LANGUAGE: deu+eng
       PAPERLESS_EMAIL_TASK_CRON: "*/5 * * * *"

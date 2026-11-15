@@ -10,6 +10,11 @@ https://github.com/MaximilianLJ/shikaare-dev-site
 
 This folder only tracks the server deployment configuration.
 
+The Compose template also joins the external `ffxiv-flip-internal` network so
+Caddy can proxy the FFXIV API at `api:8000`. Create that network once before
+starting the site and FFXIV stacks, then provide the values in
+`.env.example` through the runtime `.env` file.
+
 ## Live paths
 
 ```text

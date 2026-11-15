@@ -1,0 +1,130 @@
+[target]
+world = "Zodiark"
+comparison_region = "Europe"
+
+[sources]
+regions = ["Japan", "North-America"]
+
+[api]
+base_url = "https://universalis.app/api/v2"
+requests_per_second = 5.0
+max_concurrency = 5
+timeout_seconds = 20.0
+max_retries = 4
+backoff_base_seconds = 0.5
+backoff_jitter_seconds = 0.25
+user_agent = "ffxiv-gil-flipper/0.1 (+local deterministic market scanner)"
+current_listings_per_item = 10
+history_entries_to_return = 1800
+
+[scan]
+# Use a positive value for a quick test run; zero scans the full marketable list.
+item_limit = 0
+item_ids = []
+
+[cache]
+root = ".cache/gil_flipper"
+marketable_ttl_seconds = 86400
+current_ttl_seconds = 300
+history_ttl_seconds = 3600
+item_metadata_ttl_seconds = 2592000
+
+[metadata]
+base_url = "https://v2.xivapi.com/api"
+language = "en"
+timeout_seconds = 20.0
+max_retries = 3
+backoff_base_seconds = 0.5
+backoff_jitter_seconds = 0.25
+batch_size = 100
+
+[database]
+enabled = true
+url = "postgresql+psycopg://ffxiv_gil_flipper:replace-with-a-local-secret@postgres:5432/ffxiv_gil_flipper"
+scanner_version = "0.2.0"
+retention_days = 90
+retention_runs = 90
+history_retention_days = 0
+history_retention_runs = 0
+trade_retention_days = 90
+trade_retention_events = 300
+echo = false
+
+[ml]
+enabled = true
+mode = "shadow"
+artifact_path = "models/sale_likelihood.joblib"
+min_samples = 50
+retrain_min_new_examples = 25
+
+[history]
+window_days = 14
+recent_window_days = 7
+min_transactions = 8
+min_active_sale_days = 4
+max_last_sale_age_days = 3
+min_units_per_day = 0.5
+max_price_volatility = 0.50
+recent_price_collapse_ratio = 0.80
+
+[filters]
+min_raw_price_ratio = 1.25
+min_raw_spread_per_unit = 2000
+min_net_profit = 25000
+min_roi = 0.20
+max_source_listing_age_hours = 24
+high_price_target_min_source_price_gil = 1000000
+high_price_target_max_source_price_gil = 50000000
+high_price_target_min_net_profit_gil = 500000
+high_price_target_min_transactions_14d = 1
+max_single_unit_net_profit_gil = 100000000
+high_price_activity_weight = 0.60
+high_price_profit_weight = 0.25
+high_price_comparison_weight = 0.15
+high_price_activity_target_transactions_14d = 4.0
+high_price_comparison_gap_target_ratio = 0.50
+high_price_excluded_category_keywords = ["seasonal miscellany"]
+blacklisted_item_ids = []
+
+[fees]
+buy_fee_rate = 0.00
+sell_tax_rate = 0.05
+sell_price_haircut = 0.02
+
+[capital]
+total_budget_gil = 10000000
+max_capital_per_item_gil = 50000000
+max_portfolio_share_per_item = 0.15
+target_days_of_inventory = 3
+
+[logging]
+path = "logs/scanner.jsonl"
+retention_days = 90
+retention_runs = 90
+
+[notifications]
+enabled = false
+timeout_seconds = 2.0
+max_retries = 2
+
+[scoring]
+roi_weight = 0.35
+profit_weight = 0.25
+liquidity_weight = 0.20
+stability_weight = 0.10
+freshness_weight = 0.10
+roi_target = 1.00
+profit_target_gil = 100000
+liquidity_target_units_per_day = 10.0
+stability_volatility_target = 0.50
+freshness_target_age_hours = 6.0
+
+[report]
+top_n = 20
+markdown_path = "reports/best_flips.md"
+json_path = "reports/latest.json"
+csv_path = "reports/latest.csv"
+archive_dir = "reports/archive"
+archive_runs = true
+archive_retention_runs = 20
+collectible_category_keywords = ["mount", "minion", "orchestrion", "fashion accessory", "emote"]

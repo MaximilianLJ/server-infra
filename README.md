@@ -10,6 +10,7 @@ Current documented stacks:
 
 - `adguard/` — AdGuard Home DNS/ad-blocking stack.
 - `dockge/` — Dockge Docker Compose stack manager.
+- `ffxiv-flip/` — FFXIV market-analysis scanner, worker, API, and PostgreSQL stack.
 - `homeassistant/` — Home Assistant automation stack.
 - `monitoring/` — Prometheus, Grafana, node-exporter, cAdvisor, and blackbox exporter.
 - `paperless/` — Paperless-ngx document capture and archiving stack.
@@ -39,6 +40,8 @@ This repository should not track:
 ## Runtime layout
 
 The live server currently uses `~/srv/` as the runtime root for stacks. New or changed runtime stacks should be sanitized into this repository after they are stable enough to document.
+
+The `ffxiv-flip/` template assumes the application checkout remains in the runtime directory. This repository stores the infrastructure contract and safe configuration examples; it does not copy the application source, market cache, reports, models, logs, or database volume.
 
 ## Restore concept
 

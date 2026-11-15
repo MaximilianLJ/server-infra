@@ -1,17 +1,25 @@
 http://example.com, http://www.example.com {
     root * /srv
+
+    # The FFXIV API is reachable because the Caddy and ffxiv-flip stacks
+    # share the external ffxiv-flip-internal Docker network.
+    @ffxiv_api path /api/* /healthz
+    handle @ffxiv_api {
+        reverse_proxy api:8000
+    }
+
     file_server
 }
 
 paperless.example.com {
-    reverse_proxy 127.0.0.1:8000
+    reverse_proxy EXAMPLE_HOST_IP:8000
 }
 
 homeassistant.example.com {
-    reverse_proxy 127.0.0.1:8123
+    reverse_proxy EXAMPLE_HOST_IP:8123
 }
 
 kuma.example.com {
-    reverse_proxy 127.0.0.1:3001
+    reverse_proxy EXAMPLE_HOST_IP:3001
 }
 

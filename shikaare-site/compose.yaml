@@ -10,10 +10,16 @@ services:
       - ./public:/srv:ro
       - caddy_data:/data
       - caddy_config:/config
+    networks:
+      - default
+      - ffxiv-flip-internal
+    environment:
+      FFXIV_CHECKLIST_SHIKAARE: ${FFXIV_CHECKLIST_SHIKAARE:?Set FFXIV_CHECKLIST_SHIKAARE in .env}
+      FFXIV_CHECKLIST_MONO: ${FFXIV_CHECKLIST_MONO:?Set FFXIV_CHECKLIST_MONO in .env}
 
   tunnel:
     image: cloudflare/cloudflared:latest
-    container_name: shikaare.dev
+    container_name: shikaare-tunnel
     restart: unless-stopped
     network_mode: host
     command: tunnel --no-autoupdate run --token ${TUNNEL_TOKEN}
@@ -23,3 +29,8 @@ services:
 volumes:
   caddy_data:
   caddy_config:
+
+networks:
+  ffxiv-flip-internal:
+    external: true
+    name: ffxiv-flip-internal
