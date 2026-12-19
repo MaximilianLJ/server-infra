@@ -1,0 +1,12 @@
+[Unit]
+Description=Homelab backup retention and integrity check
+After=local-fs.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/homelab-backup maintenance
+TimeoutStartSec=6h
+Nice=10
+IOSchedulingClass=best-effort
+IOSchedulingPriority=6
+UMask=0077

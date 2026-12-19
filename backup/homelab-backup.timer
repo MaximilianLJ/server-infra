@@ -1,0 +1,10 @@
+[Unit]
+Description=Nightly homelab backup
+
+[Timer]
+OnCalendar=*-*-* 02:30:00 UTC
+Persistent=true
+Unit=homelab-backup.service
+
+[Install]
+WantedBy=timers.target

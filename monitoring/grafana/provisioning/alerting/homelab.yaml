@@ -1,0 +1,924 @@
+apiVersion: 1
+groups:
+- orgId: 1
+  name: Homelab health
+  folder: Homelab
+  interval: 1m
+  rules:
+  - uid: homelab-filesystem-space
+    title: Filesystem over 85% used
+    condition: B
+    data:
+    - refId: A
+      datasourceUid: PBFA97CFB590B2093
+      relativeTimeRange:
+        from: 600
+        to: 0
+      model:
+        datasource:
+          type: prometheus
+          uid: PBFA97CFB590B2093
+        editorMode: code
+        expr: 100 * (1 - node_filesystem_avail_bytes{mountpoint=~"/|/mnt/hdd1|/mnt/hdd6",job="node"}
+          / node_filesystem_size_bytes{mountpoint=~"/|/mnt/hdd1|/mnt/hdd6",job="node"})
+        instant: true
+        range: false
+        intervalMs: 1000
+        maxDataPoints: 43200
+        refId: A
+    - refId: B
+      datasourceUid: __expr__
+      relativeTimeRange:
+        from: 0
+        to: 0
+      model:
+        datasource:
+          type: __expr__
+          uid: __expr__
+        expression: A
+        type: threshold
+        refId: B
+        intervalMs: 1000
+        maxDataPoints: 43200
+        conditions:
+        - evaluator:
+            params:
+            - 85
+            type: gt
+          operator:
+            type: and
+          query:
+            params:
+            - B
+          reducer:
+            params: []
+            type: last
+          type: query
+    dashboardUid: homelab-storage
+    panelId: 1
+    noDataState: NoData
+    execErrState: Error
+    for: 10m
+    annotations:
+      summary: Filesystem over 85% used
+      description: A monitored filesystem has less than 15% available.
+    labels:
+      scope: homelab
+      component: storage
+      severity: warning
+    isPaused: false
+  - uid: homelab-disk-missing
+    title: Required disk mount unavailable
+    condition: B
+    data:
+    - refId: A
+      datasourceUid: PBFA97CFB590B2093
+      relativeTimeRange:
+        from: 600
+        to: 0
+      model:
+        datasource:
+          type: prometheus
+          uid: PBFA97CFB590B2093
+        editorMode: code
+        expr: homelab_disk_mounted
+        instant: true
+        range: false
+        intervalMs: 1000
+        maxDataPoints: 43200
+        refId: A
+    - refId: B
+      datasourceUid: __expr__
+      relativeTimeRange:
+        from: 0
+        to: 0
+      model:
+        datasource:
+          type: __expr__
+          uid: __expr__
+        expression: A
+        type: threshold
+        refId: B
+        intervalMs: 1000
+        maxDataPoints: 43200
+        conditions:
+        - evaluator:
+            params:
+            - 1
+            type: lt
+          operator:
+            type: and
+          query:
+            params:
+            - B
+          reducer:
+            params: []
+            type: last
+          type: query
+    dashboardUid: homelab-storage
+    panelId: 4
+    noDataState: NoData
+    execErrState: Error
+    for: 5m
+    annotations:
+      summary: Required disk mount unavailable
+      description: The monitor could not resolve a required filesystem to its physical
+        drive.
+    labels:
+      scope: homelab
+      component: storage
+      severity: critical
+    isPaused: false
+  - uid: homelab-smart-failure
+    title: SMART health check failed
+    condition: B
+    data:
+    - refId: A
+      datasourceUid: PBFA97CFB590B2093
+      relativeTimeRange:
+        from: 600
+        to: 0
+      model:
+        datasource:
+          type: prometheus
+          uid: PBFA97CFB590B2093
+        editorMode: code
+        expr: homelab_disk_smart_passed
+        instant: true
+        range: false
+        intervalMs: 1000
+        maxDataPoints: 43200
+        refId: A
+    - refId: B
+      datasourceUid: __expr__
+      relativeTimeRange:
+        from: 0
+        to: 0
+      model:
+        datasource:
+          type: __expr__
+          uid: __expr__
+        expression: A
+        type: threshold
+        refId: B
+        intervalMs: 1000
+        maxDataPoints: 43200
+        conditions:
+        - evaluator:
+            params:
+            - 1
+            type: lt
+          operator:
+            type: and
+          query:
+            params:
+            - B
+          reducer:
+            params: []
+            type: last
+          type: query
+    dashboardUid: homelab-storage
+    panelId: 3
+    noDataState: OK
+    execErrState: Error
+    for: 0s
+    annotations:
+      summary: SMART health check failed
+      description: A drive reported a failed SMART overall health check.
+    labels:
+      scope: homelab
+      component: storage
+      severity: critical
+    isPaused: false
+  - uid: homelab-smart-unavailable
+    title: Drive SMART telemetry unavailable
+    condition: B
+    data:
+    - refId: A
+      datasourceUid: PBFA97CFB590B2093
+      relativeTimeRange:
+        from: 600
+        to: 0
+      model:
+        datasource:
+          type: prometheus
+          uid: PBFA97CFB590B2093
+        editorMode: code
+        expr: homelab_disk_smart_available + homelab_disk_standby
+        instant: true
+        range: false
+        intervalMs: 1000
+        maxDataPoints: 43200
+        refId: A
+    - refId: B
+      datasourceUid: __expr__
+      relativeTimeRange:
+        from: 0
+        to: 0
+      model:
+        datasource:
+          type: __expr__
+          uid: __expr__
+        expression: A
+        type: threshold
+        refId: B
+        intervalMs: 1000
+        maxDataPoints: 43200
+        conditions:
+        - evaluator:
+            params:
+            - 1
+            type: lt
+          operator:
+            type: and
+          query:
+            params:
+            - B
+          reducer:
+            params: []
+            type: last
+          type: query
+    dashboardUid: homelab-storage
+    panelId: 4
+    noDataState: NoData
+    execErrState: Error
+    for: 15m
+    annotations:
+      summary: Drive SMART telemetry unavailable
+      description: A mounted drive is not reporting SMART health and is not in standby.
+    labels:
+      scope: homelab
+      component: storage
+      severity: warning
+    isPaused: false
+  - uid: homelab-ata-errors
+    title: Disk has pending or uncorrectable sectors
+    condition: B
+    data:
+    - refId: A
+      datasourceUid: PBFA97CFB590B2093
+      relativeTimeRange:
+        from: 600
+        to: 0
+      model:
+        datasource:
+          type: prometheus
+          uid: PBFA97CFB590B2093
+        editorMode: code
+        expr: sum by(device,mountpoint) ({__name__=~"homelab_disk_(pending_sectors|uncorrectable_sectors)"})
+        instant: true
+        range: false
+        intervalMs: 1000
+        maxDataPoints: 43200
+        refId: A
+    - refId: B
+      datasourceUid: __expr__
+      relativeTimeRange:
+        from: 0
+        to: 0
+      model:
+        datasource:
+          type: __expr__
+          uid: __expr__
+        expression: A
+        type: threshold
+        refId: B
+        intervalMs: 1000
+        maxDataPoints: 43200
+        conditions:
+        - evaluator:
+            params:
+            - 0
+            type: gt
+          operator:
+            type: and
+          query:
+            params:
+            - B
+          reducer:
+            params: []
+            type: last
+          type: query
+    dashboardUid: homelab-storage
+    panelId: 7
+    noDataState: OK
+    execErrState: Error
+    for: 5m
+    annotations:
+      summary: Disk has pending or uncorrectable sectors
+      description: A SATA drive reported pending or uncorrectable sectors.
+    labels:
+      scope: homelab
+      component: storage
+      severity: critical
+    isPaused: false
+  - uid: homelab-nvme-warning
+    title: NVMe critical warning
+    condition: B
+    data:
+    - refId: A
+      datasourceUid: PBFA97CFB590B2093
+      relativeTimeRange:
+        from: 600
+        to: 0
+      model:
+        datasource:
+          type: prometheus
+          uid: PBFA97CFB590B2093
+        editorMode: code
+        expr: homelab_disk_nvme_critical_warning
+        instant: true
+        range: false
+        intervalMs: 1000
+        maxDataPoints: 43200
+        refId: A
+    - refId: B
+      datasourceUid: __expr__
+      relativeTimeRange:
+        from: 0
+        to: 0
+      model:
+        datasource:
+          type: __expr__
+          uid: __expr__
+        expression: A
+        type: threshold
+        refId: B
+        intervalMs: 1000
+        maxDataPoints: 43200
+        conditions:
+        - evaluator:
+            params:
+            - 0
+            type: gt
+          operator:
+            type: and
+          query:
+            params:
+            - B
+          reducer:
+            params: []
+            type: last
+          type: query
+    dashboardUid: homelab-storage
+    panelId: 8
+    noDataState: OK
+    execErrState: Error
+    for: 0s
+    annotations:
+      summary: NVMe critical warning
+      description: The NVMe controller reported a critical SMART warning.
+    labels:
+      scope: homelab
+      component: storage
+      severity: critical
+    isPaused: false
+  - uid: homelab-backup-failed
+    title: Latest backup failed
+    condition: B
+    data:
+    - refId: A
+      datasourceUid: PBFA97CFB590B2093
+      relativeTimeRange:
+        from: 600
+        to: 0
+      model:
+        datasource:
+          type: prometheus
+          uid: PBFA97CFB590B2093
+        editorMode: code
+        expr: homelab_backup_operation_success{operation="backup"}
+        instant: true
+        range: false
+        intervalMs: 1000
+        maxDataPoints: 43200
+        refId: A
+    - refId: B
+      datasourceUid: __expr__
+      relativeTimeRange:
+        from: 0
+        to: 0
+      model:
+        datasource:
+          type: __expr__
+          uid: __expr__
+        expression: A
+        type: threshold
+        refId: B
+        intervalMs: 1000
+        maxDataPoints: 43200
+        conditions:
+        - evaluator:
+            params:
+            - 1
+            type: lt
+          operator:
+            type: and
+          query:
+            params:
+            - B
+          reducer:
+            params: []
+            type: last
+          type: query
+    dashboardUid: homelab-storage
+    panelId: 13
+    noDataState: NoData
+    execErrState: Error
+    for: 0s
+    annotations:
+      summary: Latest backup failed
+      description: The backup job did not finish successfully.
+    labels:
+      scope: homelab
+      component: backup
+      severity: critical
+    isPaused: false
+  - uid: homelab-backup-stale
+    title: No successful backup within 36 hours
+    condition: B
+    data:
+    - refId: A
+      datasourceUid: PBFA97CFB590B2093
+      relativeTimeRange:
+        from: 600
+        to: 0
+      model:
+        datasource:
+          type: prometheus
+          uid: PBFA97CFB590B2093
+        editorMode: code
+        expr: time() - homelab_backup_last_success_timestamp_seconds{operation="backup"}
+        instant: true
+        range: false
+        intervalMs: 1000
+        maxDataPoints: 43200
+        refId: A
+    - refId: B
+      datasourceUid: __expr__
+      relativeTimeRange:
+        from: 0
+        to: 0
+      model:
+        datasource:
+          type: __expr__
+          uid: __expr__
+        expression: A
+        type: threshold
+        refId: B
+        intervalMs: 1000
+        maxDataPoints: 43200
+        conditions:
+        - evaluator:
+            params:
+            - 129600
+            type: gt
+          operator:
+            type: and
+          query:
+            params:
+            - B
+          reducer:
+            params: []
+            type: last
+          type: query
+    dashboardUid: homelab-storage
+    panelId: 9
+    noDataState: NoData
+    execErrState: Error
+    for: 5m
+    annotations:
+      summary: No successful backup within 36 hours
+      description: The local recovery snapshot is older than the expected daily schedule.
+    labels:
+      scope: homelab
+      component: backup
+      severity: critical
+    isPaused: false
+  - uid: homelab-backup-verify-failed
+    title: Latest recovery verification failed
+    condition: B
+    data:
+    - refId: A
+      datasourceUid: PBFA97CFB590B2093
+      relativeTimeRange:
+        from: 600
+        to: 0
+      model:
+        datasource:
+          type: prometheus
+          uid: PBFA97CFB590B2093
+        editorMode: code
+        expr: homelab_backup_operation_success{operation="verify"}
+        instant: true
+        range: false
+        intervalMs: 1000
+        maxDataPoints: 43200
+        refId: A
+    - refId: B
+      datasourceUid: __expr__
+      relativeTimeRange:
+        from: 0
+        to: 0
+      model:
+        datasource:
+          type: __expr__
+          uid: __expr__
+        expression: A
+        type: threshold
+        refId: B
+        intervalMs: 1000
+        maxDataPoints: 43200
+        conditions:
+        - evaluator:
+            params:
+            - 1
+            type: lt
+          operator:
+            type: and
+          query:
+            params:
+            - B
+          reducer:
+            params: []
+            type: last
+          type: query
+    dashboardUid: homelab-storage
+    panelId: 12
+    noDataState: OK
+    execErrState: Error
+    for: 0s
+    annotations:
+      summary: Latest recovery verification failed
+      description: A recovery verification failed.
+    labels:
+      scope: homelab
+      component: backup
+      severity: critical
+    isPaused: false
+  - uid: homelab-service-down
+    title: Monitored endpoint unavailable
+    condition: B
+    data:
+    - refId: A
+      datasourceUid: PBFA97CFB590B2093
+      relativeTimeRange:
+        from: 600
+        to: 0
+      model:
+        datasource:
+          type: prometheus
+          uid: PBFA97CFB590B2093
+        editorMode: code
+        expr: probe_success{service!=""}
+        instant: true
+        range: false
+        intervalMs: 1000
+        maxDataPoints: 43200
+        refId: A
+    - refId: B
+      datasourceUid: __expr__
+      relativeTimeRange:
+        from: 0
+        to: 0
+      model:
+        datasource:
+          type: __expr__
+          uid: __expr__
+        expression: A
+        type: threshold
+        refId: B
+        intervalMs: 1000
+        maxDataPoints: 43200
+        conditions:
+        - evaluator:
+            params:
+            - 1
+            type: lt
+          operator:
+            type: and
+          query:
+            params:
+            - B
+          reducer:
+            params: []
+            type: last
+          type: query
+    dashboardUid: homelab-services
+    panelId: 1
+    noDataState: NoData
+    execErrState: Error
+    for: 5m
+    annotations:
+      summary: Monitored endpoint unavailable
+      description: A named service endpoint failed its reachability probe.
+    labels:
+      scope: homelab
+      component: services
+      severity: warning
+    isPaused: false
+  - uid: homelab-ffxiv-api-down
+    title: FFXIV API unavailable
+    condition: B
+    data:
+    - refId: A
+      datasourceUid: PBFA97CFB590B2093
+      relativeTimeRange:
+        from: 600
+        to: 0
+      model:
+        datasource:
+          type: prometheus
+          uid: PBFA97CFB590B2093
+        editorMode: code
+        expr: homelab_ffxiv_api_up
+        instant: true
+        range: false
+        intervalMs: 1000
+        maxDataPoints: 43200
+        refId: A
+    - refId: B
+      datasourceUid: __expr__
+      relativeTimeRange:
+        from: 0
+        to: 0
+      model:
+        datasource:
+          type: __expr__
+          uid: __expr__
+        expression: A
+        type: threshold
+        refId: B
+        intervalMs: 1000
+        maxDataPoints: 43200
+        conditions:
+        - evaluator:
+            params:
+            - 1
+            type: lt
+          operator:
+            type: and
+          query:
+            params:
+            - B
+          reducer:
+            params: []
+            type: last
+          type: query
+    dashboardUid: homelab-ffxiv
+    panelId: 1
+    noDataState: NoData
+    execErrState: Error
+    for: 10m
+    annotations:
+      summary: FFXIV API unavailable
+      description: The host could not reach the FFXIV API health endpoint.
+    labels:
+      scope: homelab
+      component: ffxiv
+      severity: warning
+    isPaused: false
+  - uid: homelab-ffxiv-job-failed
+    title: FFXIV scheduled task failed
+    condition: B
+    data:
+    - refId: A
+      datasourceUid: PBFA97CFB590B2093
+      relativeTimeRange:
+        from: 600
+        to: 0
+      model:
+        datasource:
+          type: prometheus
+          uid: PBFA97CFB590B2093
+        editorMode: code
+        expr: homelab_ffxiv_job_success
+        instant: true
+        range: false
+        intervalMs: 1000
+        maxDataPoints: 43200
+        refId: A
+    - refId: B
+      datasourceUid: __expr__
+      relativeTimeRange:
+        from: 0
+        to: 0
+      model:
+        datasource:
+          type: __expr__
+          uid: __expr__
+        expression: A
+        type: threshold
+        refId: B
+        intervalMs: 1000
+        maxDataPoints: 43200
+        conditions:
+        - evaluator:
+            params:
+            - 1
+            type: lt
+          operator:
+            type: and
+          query:
+            params:
+            - B
+          reducer:
+            params: []
+            type: last
+          type: query
+    dashboardUid: homelab-ffxiv
+    panelId: 2
+    noDataState: OK
+    execErrState: Error
+    for: 5m
+    annotations:
+      summary: FFXIV scheduled task failed
+      description: The last observed completion of an FFXIV scheduled task failed.
+    labels:
+      scope: homelab
+      component: ffxiv
+      severity: warning
+    isPaused: false
+  - uid: homelab-metrics-stale
+    title: Homelab collector data stale
+    condition: B
+    data:
+    - refId: A
+      datasourceUid: PBFA97CFB590B2093
+      relativeTimeRange:
+        from: 600
+        to: 0
+      model:
+        datasource:
+          type: prometheus
+          uid: PBFA97CFB590B2093
+        editorMode: code
+        expr: time() - homelab_metrics_generated_timestamp_seconds
+        instant: true
+        range: false
+        intervalMs: 1000
+        maxDataPoints: 43200
+        refId: A
+    - refId: B
+      datasourceUid: __expr__
+      relativeTimeRange:
+        from: 0
+        to: 0
+      model:
+        datasource:
+          type: __expr__
+          uid: __expr__
+        expression: A
+        type: threshold
+        refId: B
+        intervalMs: 1000
+        maxDataPoints: 43200
+        conditions:
+        - evaluator:
+            params:
+            - 900
+            type: gt
+          operator:
+            type: and
+          query:
+            params:
+            - B
+          reducer:
+            params: []
+            type: last
+          type: query
+    dashboardUid: homelab-services
+    panelId: 5
+    noDataState: Alerting
+    execErrState: Error
+    for: 5m
+    annotations:
+      summary: Homelab collector data stale
+      description: The five-minute host collector has not updated its metrics.
+    labels:
+      scope: homelab
+      component: monitoring
+      severity: warning
+    isPaused: false
+  - uid: homelab-cpu-high
+    title: Host CPU over 90%
+    condition: B
+    data:
+    - refId: A
+      datasourceUid: PBFA97CFB590B2093
+      relativeTimeRange:
+        from: 600
+        to: 0
+      model:
+        datasource:
+          type: prometheus
+          uid: PBFA97CFB590B2093
+        editorMode: code
+        expr: 100 * (1 - avg(rate(node_cpu_seconds_total{mode="idle",job="node"}[5m])))
+        instant: true
+        range: false
+        intervalMs: 1000
+        maxDataPoints: 43200
+        refId: A
+    - refId: B
+      datasourceUid: __expr__
+      relativeTimeRange:
+        from: 0
+        to: 0
+      model:
+        datasource:
+          type: __expr__
+          uid: __expr__
+        expression: A
+        type: threshold
+        refId: B
+        intervalMs: 1000
+        maxDataPoints: 43200
+        conditions:
+        - evaluator:
+            params:
+            - 90
+            type: gt
+          operator:
+            type: and
+          query:
+            params:
+            - B
+          reducer:
+            params: []
+            type: last
+          type: query
+    dashboardUid: homelab-host
+    panelId: 2
+    noDataState: NoData
+    execErrState: Error
+    for: 15m
+    annotations:
+      summary: Host CPU over 90%
+      description: Sustained high host CPU utilization.
+    labels:
+      scope: homelab
+      component: host
+      severity: warning
+    isPaused: false
+  - uid: homelab-memory-high
+    title: Host RAM over 90% used
+    condition: B
+    data:
+    - refId: A
+      datasourceUid: PBFA97CFB590B2093
+      relativeTimeRange:
+        from: 600
+        to: 0
+      model:
+        datasource:
+          type: prometheus
+          uid: PBFA97CFB590B2093
+        editorMode: code
+        expr: 100 * (1 - node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes)
+        instant: true
+        range: false
+        intervalMs: 1000
+        maxDataPoints: 43200
+        refId: A
+    - refId: B
+      datasourceUid: __expr__
+      relativeTimeRange:
+        from: 0
+        to: 0
+      model:
+        datasource:
+          type: __expr__
+          uid: __expr__
+        expression: A
+        type: threshold
+        refId: B
+        intervalMs: 1000
+        maxDataPoints: 43200
+        conditions:
+        - evaluator:
+            params:
+            - 90
+            type: gt
+          operator:
+            type: and
+          query:
+            params:
+            - B
+          reducer:
+            params: []
+            type: last
+          type: query
+    dashboardUid: homelab-host
+    panelId: 3
+    noDataState: NoData
+    execErrState: Error
+    for: 15m
+    annotations:
+      summary: Host RAM over 90% used
+      description: Sustained low available host memory.
+    labels:
+      scope: homelab
+      component: host
+      severity: warning
+    isPaused: false

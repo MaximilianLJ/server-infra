@@ -12,11 +12,12 @@ Current documented stacks:
 - `dockge/` — Dockge Docker Compose stack manager.
 - `ffxiv-flip/` — FFXIV market-analysis scanner, worker, API, and PostgreSQL stack.
 - `homeassistant/` — Home Assistant automation stack.
-- `monitoring/` — Prometheus, Grafana, node-exporter, cAdvisor, and blackbox exporter.
+- `monitoring/` — Prometheus, Grafana, node-exporter, cAdvisor, blackbox exporter, curated dashboards, alert rules and host/SMART monitoring.
 - `paperless/` — Paperless-ngx document capture and archiving stack.
 - `postgres/` — PostgreSQL service definitions for local persistence.
 - `shikaare-site/` — Personal website deployment configuration with Caddy.
 - `uptime-kuma/` — Uptime Kuma monitoring stack.
+- `backup/` — Restic backup installation, scheduled services and recovery verification.
 
 ## Scope
 
@@ -42,6 +43,12 @@ This repository should not track:
 The live server currently uses `~/srv/` as the runtime root for stacks. New or changed runtime stacks should be sanitized into this repository after they are stable enough to document.
 
 The `ffxiv-flip/` template assumes the application checkout remains in the runtime directory. This repository stores the infrastructure contract and safe configuration examples; it does not copy the application source, market cache, reports, models, logs, or database volume.
+
+## Dependency updates
+
+Renovate checks the Compose image references and pinned backup and monitoring tool images. Regular updates are proposed on Mondays in the Europe/Berlin time zone. Related service images are grouped, with databases and major version changes reviewed individually. Supported vulnerability alerts can appear sooner. Docker image digests retain the exact image identity even for rolling tags.
+
+The repository is a reference for manual deployments. Renovate PRs require review and merging does not change the live server. Before approving a deployment, compare the affected image and release notes with the running version, check the last successful backup, validate the revised live Compose file, and record the current image digest for recovery. Deploy only the approved affected stack and verify its health and dependencies afterward. Database major upgrades require a separate migration and restore plan.
 
 ## Restore concept
 

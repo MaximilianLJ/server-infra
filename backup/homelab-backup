@@ -1,0 +1,406 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+umask 077
+
+if (( EUID == 0 )); then
+    config=/etc/homelab-backup/config
+    state=/var/lib/homelab-backup
+    lock=/run/lock/homelab-backup.lock
+else
+    config="$HOME/.config/homelab-backup/config"
+    state="$HOME/.local/state/homelab-backup"
+    lock="$state/backup.lock"
+fi
+source "$config"
+stage="$state/staging"
+restore_dir="$state/restore-check"
+summary="$state/last-restic-events.jsonl"
+restic_mounts=()
+mode="${1:-backup}"
+case "$mode" in
+    backup|maintenance|verify) ;;
+    *) echo "Usage: $0 [backup|maintenance|verify]" >&2; exit 2 ;;
+esac
+started=$(date +%s)
+restore_containers=()
+operation_finished=0
+
+if (( EUID == 0 )); then
+    install -d -m 0755 "$state"
+else
+    install -d -m 0700 "$state"
+fi
+exec 9>"$lock"
+flock -w 3600 9
+
+run_restic() {
+    if (( EUID == 0 )); then
+        restic --repo "$RESTIC_REPOSITORY" --password-file "$RESTIC_PASSWORD_FILE" "$@"
+    else
+        docker run --rm --pull never --network none --hostname "$(hostname)" \
+            --mount "type=bind,source=$RESTIC_REPOSITORY,target=/repository" \
+            --mount "type=bind,source=$RESTIC_PASSWORD_FILE,target=/run/restic-password,readonly" \
+            "${restic_mounts[@]}" restic/restic:0.16.4 \
+            --repo /repository --password-file /run/restic-password --no-cache "$@"
+    fi
+}
+
+own_restore_files() {
+    if (( EUID != 0 )) && [[ -d "$restore_dir" ]]; then
+        docker run --rm --pull never --network none --entrypoint /bin/sh \
+            --mount "type=bind,source=$restore_dir,target=/restore" restic/restic:0.16.4 \
+            -c 'chown -R "$1" /restore' sh "$(id -u):$(id -g)"
+    fi
+}
+
+check_mounts() {
+    local mount expected actual
+    for mount in "$BACKUP_MOUNT" "$ARCHIVE_MOUNT"; do
+        if [[ "$mount" == "$BACKUP_MOUNT" ]]; then
+            expected="$BACKUP_UUID"
+        else
+            expected="$ARCHIVE_UUID"
+        fi
+        actual=$(findmnt -rn -M "$mount" -o UUID) || return 1
+        if [[ -z "$actual" || "$actual" != "$expected" ]]; then
+            echo "Required data disk is missing or incorrect: $mount" >&2
+            return 1
+        fi
+    done
+    [[ -d "$RESTIC_REPOSITORY" ]] || {
+        echo "Restic repository is missing." >&2
+        return 1
+    }
+}
+
+write_status() {
+    python3 -B - "$state/$mode-status.json" "$1" "$started" "$mode" "$summary" <<'PY'
+import datetime
+import json
+import os
+import sys
+import time
+from pathlib import Path
+
+path, result, started, mode, summary = sys.argv[1:]
+payload = {
+    "result": result,
+    "started_at": int(started),
+    "finished_at": int(time.time()),
+    "duration_seconds": int(time.time()) - int(started),
+    "finished_at_utc": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+}
+if result == "success":
+    payload["last_success_at"] = payload["finished_at"]
+else:
+    try:
+        previous = json.loads(Path(path).read_text())
+        last_success = previous.get("last_success_at") or (previous.get("finished_at") if previous.get("result") == "success" else None)
+        if last_success:
+            payload["last_success_at"] = last_success
+    except (OSError, ValueError):
+        pass
+if result == "success" and mode == "backup":
+    for line in Path(summary).read_text().splitlines():
+        try:
+            event = json.loads(line)
+        except ValueError:
+            continue
+        if event.get("message_type") == "summary":
+            for key in ("snapshot_id", "data_added", "total_bytes_processed", "total_files_processed"):
+                if key in event:
+                    payload[key] = event[key]
+tmp = Path(path + ".tmp")
+tmp.write_text(json.dumps(payload, indent=2) + "\n")
+os.chmod(tmp, 0o644)
+os.replace(tmp, path)
+PY
+    if [[ "$1" == success ]]; then
+        operation_finished=1
+    fi
+}
+
+cleanup() {
+    local result=$?
+    trap - EXIT
+    if [[ "$mode" == backup ]]; then
+        rm -rf -- "$stage"
+    elif [[ "$mode" == verify ]]; then
+        local container
+        for container in "${restore_containers[@]}"; do
+            docker rm -f -v "$container" >/dev/null 2>&1 || true
+        done
+        own_restore_files || true
+        rm -rf -- "$restore_dir"
+    fi
+    if (( result != 0 && ! operation_finished )); then
+        write_status failed
+    fi
+    exit "$result"
+}
+trap cleanup EXIT
+
+snapshot_sqlite() {
+    local source="$1" destination="$stage/sqlite/$2"
+    local -a sqlite_cmd
+    install -d -m 0700 "$(dirname "$destination")"
+    if (( EUID == 0 )); then
+        sqlite_cmd=(python3 -B -)
+    else
+        sqlite_cmd=(docker run --rm -i --pull never --network none --user 0:0
+            --mount "type=bind,source=$STACK_ROOT,target=$STACK_ROOT,readonly"
+            --mount "type=bind,source=$stage,target=$stage"
+            --entrypoint python3 "$(docker inspect --format '{{.Image}}' homeassistant)" -B -)
+    fi
+    "${sqlite_cmd[@]}" "$source" "$destination" "$(id -u)" "$(id -g)" <<'PY'
+import os
+import sqlite3
+import sys
+from pathlib import Path
+
+source, destination = map(Path, sys.argv[1:3])
+os.umask(0o077)
+with sqlite3.connect(source.absolute().as_uri() + "?mode=ro", uri=True, timeout=30) as live:
+    with sqlite3.connect(destination, timeout=30) as copy:
+        live.backup(copy, pages=512, sleep=0.1)
+        if copy.execute("PRAGMA quick_check").fetchone() != ("ok",):
+            raise SystemExit(f"SQLite backup integrity check failed: {source}")
+os.chown(destination, int(sys.argv[3]), int(sys.argv[4]))
+os.chmod(destination, 0o600)
+PY
+}
+
+backup() {
+    local sqlite_db source volume_path
+    local -a sources excludes sqlite_files exclusion_args
+    check_mounts
+    rm -rf -- "$stage"
+    install -d -m 0700 "$stage/databases" "$stage/sqlite" "$stage/adguard-overlay"
+    : > "$summary"
+
+    sources=(
+        "$STACK_ROOT"
+        "$INFRA_ROOT"
+        "$HOME_ROOT/AGENTS.md"
+        "$ARCHIVE_MOUNT/ffxiv-flip-archive"
+        "$stage"
+    )
+    for source in \
+        "$HOME_ROOT/homelab-dashboard-handoff" "$HOME_ROOT/.ssh/config" \
+        /etc/fstab /etc/netplan /etc/ssh /etc/samba \
+        /etc/caddy /etc/docker /etc/ufw /etc/nftables.conf /etc/default/tailscaled \
+        /etc/systemd/system /etc/cron.d /var/spool/cron/crontabs /usr/local/bin/ffxiv-flip-update \
+        "$config"; do
+        [[ ! -e "$source" ]] || sources+=("$source")
+    done
+    for source in "$BACKUP_MOUNT/backups"/adguard-before-persistence-*.tar.gpg \
+        "$HOME_ROOT/.local/state/homelab-backup"/adguard-recovery-*.key; do
+        [[ ! -f "$source" ]] || sources+=("$source")
+    done
+    for source in shikaare-site_caddy_config shikaare-site_caddy_data; do
+        volume_path=$(docker volume inspect --format '{{.Mountpoint}}' "$source")
+        if [[ -z "$volume_path" ]] || { (( EUID == 0 )) && [[ ! -d "$volume_path" ]]; }; then
+            echo "Missing Docker volume: $source" >&2
+            return 1
+        fi
+        sources+=("$volume_path")
+    done
+    if (( EUID != 0 )); then
+        for source in "${sources[@]}"; do
+            restic_mounts+=(--mount "type=bind,source=$source,target=$source,readonly")
+        done
+        # Docker resolves the engine-owned volume paths even when the host
+        # account cannot traverse /var/lib/docker.
+        docker run --rm --pull never --network none --entrypoint /bin/sh \
+            "${restic_mounts[@]}" restic/restic:0.16.4 -c 'exit 0'
+    fi
+
+    echo "Exporting both PostgreSQL clusters."
+    for source in postgres ffxiv-flip-postgres-1; do
+        docker exec "$source" sh -c 'exec pg_dumpall -w -U "${POSTGRES_USER:-postgres}"' > "$stage/databases/$source.sql"
+        test -s "$stage/databases/$source.sql"
+    done
+
+    echo "Exporting Uptime Kuma's embedded MariaDB database."
+    docker exec uptime-kuma node -e '
+const config = require("/app/data/db-config.json");
+const { spawnSync } = require("node:child_process");
+if (config.type !== "embedded-mariadb" || !config.dbName) process.exit(1);
+const result = spawnSync("mariadb-dump", [
+    "--protocol=socket", "--socket=/app/data/run/mariadb.sock",
+    "--single-transaction", "--quick", "--skip-lock-tables",
+    "--routines", "--events", "--triggers", "--databases", config.dbName
+], { stdio: "inherit" });
+process.exit(result.status === null ? 1 : result.status);
+' > "$stage/databases/uptime-kuma.sql"
+    test -s "$stage/databases/uptime-kuma.sql"
+
+    echo "Creating online SQLite backups."
+    sqlite_files=(
+        "homeassistant/config/home-assistant_v2.db"
+        "homeassistant/config/zigbee.db"
+        "monitoring/grafana-data/grafana.db"
+        "dockge/data/dockge.db"
+        "gemini-assistant/runtime/assistant_memory.sqlite3"
+    )
+    excludes=(
+        "$STACK_ROOT/postgres/data"
+        "$STACK_ROOT/uptime-kuma/data/mariadb"
+        "$STACK_ROOT/uptime-kuma/data/run"
+        "$STACK_ROOT/uptime-kuma/data/error.log"
+        "$STACK_ROOT/monitoring/prometheus-data"
+        "$STACK_ROOT/ffxiv-flip/cache"
+        "$STACK_ROOT/ffxiv-flip/logs"
+        "$STACK_ROOT/ffxiv-flip/docker-build.log"
+        "$STACK_ROOT/gemini-assistant/.venv"
+        "*/__pycache__"
+        "*/.cache"
+        "*/.pytest_cache"
+    )
+    for sqlite_db in "${sqlite_files[@]}"; do
+        if [[ -f "$STACK_ROOT/$sqlite_db" ]]; then
+            snapshot_sqlite "$STACK_ROOT/$sqlite_db" "$sqlite_db"
+        elif [[ "$sqlite_db" != gemini-assistant/* ]]; then
+            echo "Expected SQLite database is missing: $sqlite_db" >&2
+            return 1
+        fi
+        excludes+=("$STACK_ROOT/$sqlite_db" "$STACK_ROOT/$sqlite_db-wal" "$STACK_ROOT/$sqlite_db-shm" "$STACK_ROOT/$sqlite_db-journal")
+    done
+
+    # Before AdGuard persistence is corrected, its effective config and work
+    # data live in the container layer. Preserve them in the recovery snapshot.
+    if docker exec adguardhome test -f /opt/adguardhome/AdGuardHome.yaml; then
+        echo "Capturing AdGuard's current container-layer configuration and data."
+        docker cp adguardhome:/opt/adguardhome/AdGuardHome.yaml "$stage/adguard-overlay/AdGuardHome.yaml"
+        docker cp adguardhome:/opt/adguardhome/data "$stage/adguard-overlay/data"
+        if docker exec adguardhome test -d /opt/adguardhome/agh-backup; then
+            docker cp adguardhome:/opt/adguardhome/agh-backup "$stage/adguard-overlay/agh-backup"
+        fi
+    fi
+
+    install -d -m 0700 "$stage/host-config"
+    cp /etc/hostname /etc/hosts "$stage/host-config/"
+    docker ps -aq | xargs -r docker inspect --format '{{.Name}} {{.Config.Image}} {{.Image}}' > "$stage/container-images.txt"
+    docker ps -aq | xargs -r docker inspect --format '{{.Image}}' | sort -u |
+        xargs -r docker image inspect --format '{{.Id}} {{range .RepoDigests}}{{.}} {{end}}' > "$stage/image-digests.txt"
+    dpkg-query -W -f='${binary:Package}\t${Version}\n' > "$stage/host-packages.txt"
+    sha256sum "$INFRA_ROOT/README.md" > "$stage/verify-sample.sha256"
+
+    exclusion_args=()
+    for source in "${excludes[@]}"; do
+        exclusion_args+=(--exclude "$source")
+    done
+    echo "Saving encrypted Restic snapshot."
+    run_restic backup --tag homelab --one-file-system --json \
+        "${exclusion_args[@]}" -- "${sources[@]}" > "$summary"
+    write_status success
+    cat "$state/backup-status.json"
+}
+
+maintenance() {
+    check_mounts
+    run_restic forget --tag homelab --group-by host,tags \
+        --keep-daily 7 --keep-weekly 4 --keep-monthly 6 --prune
+    run_restic check --read-data
+    write_status success
+}
+
+verify_restore() {
+    local source image dump name attempt
+    check_mounts
+    run_restic check
+    rm -rf -- "$restore_dir"
+    install -d -m 0700 "$restore_dir"
+    if (( EUID != 0 )); then
+        restic_mounts=(--mount "type=bind,source=$restore_dir,target=$restore_dir")
+    fi
+    run_restic restore latest --tag homelab --target "$restore_dir" \
+        --include "$stage" --include "$INFRA_ROOT/README.md"
+    own_restore_files
+    python3 -B - "$restore_dir$stage/verify-sample.sha256" "$restore_dir$INFRA_ROOT/README.md" <<'PY'
+import hashlib
+import sys
+from pathlib import Path
+
+expected = Path(sys.argv[1]).read_text().split()[0]
+actual = hashlib.sha256(Path(sys.argv[2]).read_bytes()).hexdigest()
+if expected != actual:
+    raise SystemExit("Restored configuration sample checksum mismatch")
+print("Configuration sample restored successfully.")
+PY
+
+    echo "Checking restored SQLite files."
+    python3 -B - "$restore_dir$stage/sqlite" <<'PY'
+import sqlite3
+import sys
+from pathlib import Path
+
+files = [p for p in Path(sys.argv[1]).rglob("*") if p.is_file()]
+if len(files) < 4:
+    raise SystemExit("Expected restored SQLite backups are missing")
+for path in files:
+    with sqlite3.connect(path.as_uri() + "?mode=ro", uri=True) as db:
+        if db.execute("PRAGMA integrity_check").fetchone() != ("ok",):
+            raise SystemExit(f"Restored SQLite integrity check failed: {path.name}")
+    print(f"SQLite restored: {path.name}")
+PY
+
+    for source in postgres ffxiv-flip-postgres-1; do
+        name="homelab-restore-$source-$$"
+        image=$(docker inspect --format '{{.Image}}' "$source")
+        dump="$restore_dir$stage/databases/$source.sql"
+        test -s "$dump"
+        echo "Restoring $source into an isolated PostgreSQL container."
+        docker run -d --pull never --network none --name "$name" \
+            -e POSTGRES_USER=homelab_restore_check -e POSTGRES_DB=postgres \
+            -e POSTGRES_HOST_AUTH_METHOD=trust "$image" postgres \
+            -c fsync=off -c full_page_writes=off -c maintenance_work_mem=512MB \
+            -c max_wal_size=4GB -c checkpoint_timeout=30min >/dev/null
+        restore_containers+=("$name")
+        for attempt in {1..120}; do
+            if docker exec "$name" pg_isready -h 127.0.0.1 -U homelab_restore_check -d postgres >/dev/null 2>&1; then
+                break
+            fi
+            sleep 1
+        done
+        docker exec "$name" pg_isready -h 127.0.0.1 -U homelab_restore_check -d postgres >/dev/null
+        docker exec -i "$name" psql -X -h 127.0.0.1 -U homelab_restore_check -d postgres \
+            --set ON_ERROR_STOP=1 < "$dump" > "$state/$source-restore.log" 2>&1
+        docker exec "$name" psql -X -h 127.0.0.1 -U homelab_restore_check -d postgres \
+            -Atqc "SELECT count(*) FROM pg_database WHERE datistemplate = false;" | grep -Eq '^[1-9][0-9]*$'
+        docker rm -f -v "$name" >/dev/null
+        echo "PostgreSQL restore succeeded: $source"
+    done
+
+    echo "Restoring Uptime Kuma's MariaDB database into an isolated container."
+    name="homelab-restore-kuma-$$"
+    image=$(docker inspect --format '{{.Image}}' uptime-kuma)
+    dump="$restore_dir$stage/databases/uptime-kuma.sql"
+    test -s "$dump"
+    docker run -d --pull never --network none --name "$name" --entrypoint /bin/sh "$image" -c '
+        set -e
+        mkdir -p /tmp/restore-db
+        mariadb-install-db --datadir=/tmp/restore-db --auth-root-authentication-method=normal --skip-test-db >/tmp/init.log 2>&1
+        exec mariadbd --user=root --datadir=/tmp/restore-db --socket=/tmp/restore.sock --pid-file=/tmp/restore.pid --skip-networking
+    ' >/dev/null
+    restore_containers+=("$name")
+    for attempt in {1..120}; do
+        if docker exec "$name" mariadb --protocol=socket --socket=/tmp/restore.sock -Nse 'SELECT 1' >/dev/null 2>&1; then
+            break
+        fi
+        sleep 1
+    done
+    docker exec -i "$name" mariadb --protocol=socket --socket=/tmp/restore.sock < "$dump" > "$state/uptime-kuma-restore.log" 2>&1
+    docker exec "$name" mariadb --protocol=socket --socket=/tmp/restore.sock -Nse \
+        "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema NOT IN ('mysql','information_schema','performance_schema','sys')" | grep -Eq '^[1-9][0-9]*$'
+    docker rm -f -v "$name" >/dev/null
+    echo "MariaDB restore succeeded."
+    write_status success
+    cat "$state/verify-status.json"
+}
+
+case "$mode" in
+    backup) backup ;;
+    maintenance) maintenance ;;
+    verify) verify_restore ;;
+esac

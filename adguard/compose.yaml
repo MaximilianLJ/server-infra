@@ -1,10 +1,10 @@
 services:
   adguardhome:
-    image: adguard/adguardhome:latest
+    image: adguard/adguardhome:latest@sha256:bf07bd1fcdc47c4b5878897442d77ff8ed103de9cbe65c6b1d868829bf86d152
     container_name: adguardhome
     restart: unless-stopped
     network_mode: host
-    command: ["--web-addr", "0.0.0.0:3002"]
+    command: ["--no-check-update", "-c", "/opt/adguardhome/conf/AdGuardHome.yaml", "-w", "/opt/adguardhome/work", "--web-addr", "0.0.0.0:3002"]
     volumes:
       - ./work:/opt/adguardhome/work
       - ./conf:/opt/adguardhome/conf

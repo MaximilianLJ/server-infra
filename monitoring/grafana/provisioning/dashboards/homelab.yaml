@@ -1,0 +1,12 @@
+apiVersion: 1
+providers:
+  - name: Homelab dashboards
+    orgId: 1
+    folder: Homelab
+    folderUid: homelab
+    type: file
+    disableDeletion: false
+    allowUiUpdates: true
+    updateIntervalSeconds: 30
+    options:
+      path: /etc/grafana/provisioning/dashboards/homelab

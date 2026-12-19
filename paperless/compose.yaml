@@ -1,13 +1,13 @@
 services:
   broker:
-    image: redis:7
+    image: redis:7@sha256:a5995dfdf108997f8a7c9587f54fad5e94ed5848de5236a6b28119e99efd67e0
     container_name: paperless-redis
     restart: unless-stopped
     volumes:
       - ./redis:/data
 
   webserver:
-    image: ghcr.io/paperless-ngx/paperless-ngx:latest
+    image: ghcr.io/paperless-ngx/paperless-ngx:latest@sha256:4b05bcd28e6923768000b5d247cbf2c66fd49bdc3f3b05955bd4f6790a638b01
     container_name: paperless
     restart: unless-stopped
     depends_on:

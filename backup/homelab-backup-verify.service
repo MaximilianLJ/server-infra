@@ -1,0 +1,13 @@
+[Unit]
+Description=Validate homelab backup by restoring isolated copies
+After=local-fs.target docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/homelab-backup verify
+TimeoutStartSec=6h
+Nice=10
+IOSchedulingClass=best-effort
+IOSchedulingPriority=6
+UMask=0077

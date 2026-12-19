@@ -1,0 +1,66 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["config:recommended"],
+  "enabledManagers": ["docker-compose", "custom.regex", "github-actions"],
+  "timezone": "Europe/Berlin",
+  "schedule": ["* * * * 1"],
+  "updateNotScheduled": false,
+  "dependencyDashboard": {"enabled": true},
+  "automerge": false,
+  "separateMajorMinor": true,
+  "prConcurrentLimit": 8,
+  "labels": ["dependencies"],
+  "vulnerabilityAlerts": {"enabled": true, "automerge": false},
+  "customManagers": [
+    {
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/^backup\\/(?:homelab-backup|install-user\\.sh|README\\.md)$/",
+        "/^monitoring\\/publish-host-metrics\\.py$/"
+      ],
+      "matchStrings": ["(?<depName>restic/restic|prometheuscommunity/smartctl-exporter):(?<currentValue>v?\\d+\\.\\d+\\.\\d+)"],
+      "datasourceTemplate": "docker",
+      "versioningTemplate": "docker"
+    }
+  ],
+  "packageRules": [
+    {
+      "matchManagers": ["docker-compose"],
+      "pinDigests": true
+    },
+    {
+      "matchManagers": ["docker-compose"],
+      "matchFileNames": ["monitoring/compose.yaml"],
+      "matchUpdateTypes": ["minor", "patch", "digest", "pinDigest"],
+      "groupName": "monitoring images"
+    },
+    {
+      "matchManagers": ["docker-compose"],
+      "matchFileNames": ["adguard/compose.yaml", "dockge/compose.yaml", "shikaare-site/compose.yaml"],
+      "matchUpdateTypes": ["minor", "patch", "digest", "pinDigest"],
+      "groupName": "network and platform images"
+    },
+    {
+      "matchManagers": ["docker-compose"],
+      "matchFileNames": ["homeassistant/compose.yaml", "paperless/compose.yaml", "uptime-kuma/compose.yaml", "n8n/compose.yaml"],
+      "matchUpdateTypes": ["minor", "patch", "digest", "pinDigest"],
+      "groupName": "application images"
+    },
+    {
+      "matchManagers": ["docker-compose"],
+      "matchPackageNames": ["postgres", "redis"],
+      "groupName": null,
+      "addLabels": ["database"]
+    },
+    {
+      "matchManagers": ["custom.regex"],
+      "matchUpdateTypes": ["minor", "patch"],
+      "groupName": "maintenance tool images"
+    },
+    {
+      "matchUpdateTypes": ["major"],
+      "groupName": null,
+      "addLabels": ["major-update"]
+    }
+  ]
+}
