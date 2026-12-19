@@ -1,0 +1,361 @@
+{
+  "id": "homelabbrief0001",
+  "name": "Daily FFXIV & GitHub briefing",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 11 * * *"
+            }
+          ]
+        }
+      },
+      "id": "fc38a091-ddaf-559d-a8d0-f5bfb6e7ee29",
+      "name": "Every day at 11:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "71d4c1b3-a45b-5628-a0ba-1747cc3985e3",
+      "name": "Test briefing",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        180
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "read",
+        "fileSelector": "/feeds/briefing.json",
+        "options": {}
+      },
+      "id": "d688d5d5-5d68-562f-89ba-a868182fd035",
+      "name": "Read scanner feed",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1.1,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "fromJson",
+        "binaryPropertyName": "data",
+        "destinationKey": "feed",
+        "options": {}
+      },
+      "id": "bed4cf39-b790-592d-94bf-95c51e875105",
+      "name": "Extract JSON feed",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const feed = $json.feed;\nif (!feed || !/^[A-Za-z0-9_.-]+\\/[A-Za-z0-9_.-]+$/.test(feed.github_repo || '')) {\n  throw new Error('Briefing feed is missing or invalid');\n}\nconst manual = $('Test briefing').isExecuted;\nconst date = $now.setZone('Europe/Berlin').toISODate();\nconst state = $getWorkflowStaticData('global');\nif (!manual && state.sentDate === date) return [];\nreturn [{ json: {feed, manual, date} }];"
+      },
+      "id": "760821a2-ffb3-5796-b779-c36795006339",
+      "name": "Prepare briefing",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ 'https://api.github.com/repos/' + $('Prepare briefing').first().json.feed.github_repo + '/pulls?state=open&per_page=100' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            },
+            {
+              "name": "User-Agent",
+              "value": "Homelab-n8n"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          },
+          "timeout": 10000
+        }
+      },
+      "id": "547f8a66-106d-5af2-bd54-128d25482ae5",
+      "name": "GitHub open PRs",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        880,
+        0
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "url": "={{ 'https://api.github.com/repos/' + $('Prepare briefing').first().json.feed.github_repo + '/actions/runs?status=failure&per_page=50' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            },
+            {
+              "name": "User-Agent",
+              "value": "Homelab-n8n"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          },
+          "timeout": 10000
+        }
+      },
+      "id": "8edc495b-766e-51ab-bd4b-774a199be045",
+      "name": "GitHub CI failures",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1100,
+        0
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "url": "={{ 'https://api.github.com/repos/' + $('Prepare briefing').first().json.feed.github_repo + '/issues?state=open&per_page=100' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            },
+            {
+              "name": "User-Agent",
+              "value": "Homelab-n8n"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          },
+          "timeout": 10000
+        }
+      },
+      "id": "c83fd050-1990-5950-a74c-249d8153cc42",
+      "name": "GitHub dependency dashboard",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1320,
+        0
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const {feed, manual, date} = $('Prepare briefing').first().json;\nconst safe = (value, limit = 100) => String(value ?? 'unknown').replace(/[\\r\\n]+/g, ' ').replace(/@/g, '＠').replace(/[`*]/g, '').slice(0, limit);\nconst number = (value) => Number.isFinite(Number(value)) ? Math.round(Number(value)).toLocaleString('en-US') : '?';\nconst ageHours = (value) => (Date.now() - Date.parse(value)) / 3600000;\nconst link = (url) => /^https:\\/\\/github\\.com\\//.test(url || '') ? ` <${url}>` : '';\nconst body = (name) => {const response = $(name).first().json; return response.statusCode === 200 ? response.body : null;};\nconst scans = feed.ffxiv || {};\nconst run = scans.latest_run || {};\nconst result = scans.result || {};\nconst lines = [`**${manual ? '[TEST] ' : ''}Daily FFXIV & GitHub briefing · ${date}**`, '', '**FFXIV market flips**'];\nconst feedAge = ageHours(feed.generated_at);\nif (!Number.isFinite(feedAge) || feedAge < -1 || feedAge > 0.5 || scans.health !== 'ok') {\n  lines.push('Scanner feed unavailable or stale.');\n} else {\n  lines.push(`Scanner: ${safe(run.status || result.status)} · ${safe(run.target_world || result.target_world)} · ${safe(run.completed_at || result.completed_at, 30)}`);\n  const resultAge = ageHours(result.completed_at);\n  if (!result.publishable || !Number.isFinite(resultAge) || resultAge > 8 || resultAge < -1) {\n    lines.push('No recent publishable market results.');\n  } else {\n    if (run.id && result.run_id && String(run.id) !== String(result.run_id)) lines.push('Results are from the previous publishable scan.');\n    const flips = Array.isArray(scans.flips) ? scans.flips.slice(0, 5) : [];\n    if (!flips.length) lines.push('No qualifying flips in the latest results.');\n    for (const [index, flip] of flips.entries()) {\n      const roi = Number.isFinite(Number(flip.roi)) ? `${(Number(flip.roi) * 100).toFixed(0)}%` : '?';\n      lines.push(`${index + 1}. **${safe(flip.item_name, 65)}** (${safe(flip.quality, 12)}) · ${safe(flip.source_world, 24)} ×${number(flip.quantity)} · cost ${number(flip.purchase_cost_with_fees)}g · profit ${number(flip.net_profit)}g · ROI ${roi}`);\n    }\n  }\n}\nlines.push('', '**GitHub dependency updates**');\nconst pulls = body('GitHub open PRs');\nif (!Array.isArray(pulls)) {\n  lines.push('GitHub pull requests unavailable.');\n} else {\n  const renovate = pulls.filter(pr => /renovate/i.test(pr.user?.login || '') || /^renovate\\//.test(pr.head?.ref || ''));\n  const security = renovate.filter(pr => /security|vulnerab/i.test(pr.title || '') || (pr.labels || []).some(label => /security|vulnerab/i.test(label.name || '')));\n  lines.push(`${renovate.length} open Renovate PR${renovate.length === 1 ? '' : 's'} · ${security.length} security-related`);\n  for (const pr of renovate.slice(0, 3)) lines.push(`• #${pr.number} ${safe(pr.title, 80)}${link(pr.html_url)}`);\n}\nconst issues = body('GitHub dependency dashboard');\nconst dashboard = Array.isArray(issues) ? issues.find(i => /dependency dashboard/i.test(i.title || '') && /renovate/i.test(i.user?.login || '')) : null;\nif (dashboard) lines.push(`Dependency dashboard${link(dashboard.html_url)}`);\nconst ci = body('GitHub CI failures');\nif (!Array.isArray(ci?.workflow_runs)) lines.push('CI status unavailable.');\nelse {\n  const failed = ci.workflow_runs.filter(run => run.conclusion === 'failure' && ageHours(run.created_at) <= 24);\n  lines.push(`${failed.length} failed CI run${failed.length === 1 ? '' : 's'} created in the last 24h`);\n  if (failed.length) lines.push(`• ${safe(failed[0].name, 50)}${link(failed[0].html_url)}`);\n}\nreturn [{json: {message: lines.join('\\n').slice(0, 1950), manual, date}}];"
+      },
+      "id": "c6478e0d-f6af-5391-b8e4-9118ec89ab03",
+      "name": "Format briefing",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1540,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "webhook",
+        "operation": "sendLegacy",
+        "content": "={{ $json.message }}",
+        "options": {
+          "wait": true,
+          "username": "Homelab n8n"
+        }
+      },
+      "id": "83d5fb01-ce63-5023-bb94-f6825d0ea419",
+      "name": "Send daily Discord briefing",
+      "type": "n8n-nodes-base.discord",
+      "typeVersion": 2,
+      "position": [
+        1760,
+        0
+      ],
+      "credentials": {
+        "discordWebhookApi": {
+          "id": "homelabdiscord01",
+          "name": "Homelab Discord"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const {manual, date} = $('Format briefing').first().json;\nif (!manual) $getWorkflowStaticData('global').sentDate = date;\nreturn [{json: {delivered: true, test: manual, date}}];"
+      },
+      "id": "828fcbd5-8d1d-59ca-8058-14aa11255e9b",
+      "name": "Record successful delivery",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1980,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Every day at 11:00": {
+      "main": [
+        [
+          {
+            "node": "Read scanner feed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read scanner feed": {
+      "main": [
+        [
+          {
+            "node": "Extract JSON feed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract JSON feed": {
+      "main": [
+        [
+          {
+            "node": "Prepare briefing",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare briefing": {
+      "main": [
+        [
+          {
+            "node": "GitHub open PRs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "GitHub open PRs": {
+      "main": [
+        [
+          {
+            "node": "GitHub CI failures",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "GitHub CI failures": {
+      "main": [
+        [
+          {
+            "node": "GitHub dependency dashboard",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "GitHub dependency dashboard": {
+      "main": [
+        [
+          {
+            "node": "Format briefing",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format briefing": {
+      "main": [
+        [
+          {
+            "node": "Send daily Discord briefing",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send daily Discord briefing": {
+      "main": [
+        [
+          {
+            "node": "Record successful delivery",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Test briefing": {
+      "main": [
+        [
+          {
+            "node": "Read scanner feed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Europe/Berlin",
+    "errorWorkflow": "homelaberror0001"
+  },
+  "active": false
+}

@@ -13,6 +13,7 @@ Current documented stacks:
 - `ffxiv-flip/` — FFXIV market-analysis scanner, worker, API, and PostgreSQL stack.
 - `homeassistant/` — Home Assistant automation stack.
 - `monitoring/` — Prometheus, Grafana, node-exporter, cAdvisor, blackbox exporter, curated dashboards, alert rules and host/SMART monitoring.
+- `n8n/` — Private automation editor, daily FFXIV/GitHub Discord briefing and automatic workflow failure notifications.
 - `paperless/` — Paperless-ngx document capture and archiving stack.
 - `postgres/` — PostgreSQL service definitions for local persistence.
 - `shikaare-site/` — Personal website deployment configuration with Caddy.

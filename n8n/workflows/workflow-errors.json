@@ -1,0 +1,108 @@
+{
+  "id": "homelaberror0001",
+  "name": "Homelab workflow failure notification",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "d1f07ed2-7b70-5ff6-8d65-be0ffb26a889",
+      "name": "Workflow error",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const name = String($json.workflow?.name || 'Homelab workflow').replace(/[@`*\\r\\n]/g, '').slice(0, 120);\nconst date = $now.setZone('Europe/Berlin').toISODate();\nconst key = `${date}:${$json.workflow?.id || name}`;\nif ($getWorkflowStaticData('global').lastErrorKey === key) return [];\nconst executionId = String($json.execution?.id || 'not recorded').replace(/[^A-Za-z0-9_-]/g, '');\nreturn [{json: {key, message: `**n8n automation failed**\\n${name}\\nExecution: ${executionId}\\nCheck the n8n editor for details.`}}];"
+      },
+      "id": "15666b90-a084-5f6b-a10a-4e1d35497a52",
+      "name": "Format error notice",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "webhook",
+        "operation": "sendLegacy",
+        "content": "={{ $json.message }}",
+        "options": {
+          "wait": true,
+          "username": "Homelab n8n"
+        }
+      },
+      "id": "3eba95ac-13bc-5bd2-bdcd-338014db2b84",
+      "name": "Send error to Discord",
+      "type": "n8n-nodes-base.discord",
+      "typeVersion": 2,
+      "position": [
+        440,
+        0
+      ],
+      "credentials": {
+        "discordWebhookApi": {
+          "id": "homelabdiscord01",
+          "name": "Homelab Discord"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "$getWorkflowStaticData('global').lastErrorKey = $('Format error notice').first().json.key;\nreturn [{json: {delivered: true}}];"
+      },
+      "id": "dca83558-6de7-5fc9-bd92-3638a6e3ff0c",
+      "name": "Record error notification",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Workflow error": {
+      "main": [
+        [
+          {
+            "node": "Format error notice",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format error notice": {
+      "main": [
+        [
+          {
+            "node": "Send error to Discord",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send error to Discord": {
+      "main": [
+        [
+          {
+            "node": "Record error notification",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Europe/Berlin"
+  },
+  "active": false
+}
